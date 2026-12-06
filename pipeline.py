@@ -1,8 +1,10 @@
 import asyncio
 import logging
-from src.fetch import fetch_weather_forecast
-from src.etl import transform, load_to_parquet
+from src.fetch_weather import fetch_weather_forecast
+from src.fetch_usgs import fetch_usgs_latest
+from src.etl import transform, load_to_parquet, load_usgs_to_parquet
 from src.inference import run_inference
+from src.forecast_usgs import run_usgs_forecast
 from src.status import run as run_beach_status
 
 logging.basicConfig(
@@ -19,9 +21,19 @@ LONGITUDE = -73.2121
 def main():
     log.info("Pipeline start")
 
-    # Extract
+    # Extract weather forecast
     raw = fetch_weather_forecast(LATITUDE, LONGITUDE)
     log.info(f"Fetched {len(raw)} forecast rows")
+
+    # Extract latest USGS readings. A USGS outage should not stop the weather pipeline.
+    latest_usgs = None
+    try:
+        latest_usgs = fetch_usgs_latest()
+        for r in latest_usgs.itertuples():
+            log.info(f"USGS {r.column}: {r.value} at {r.datetime_local} ({r.age_hours}h old)")
+        load_usgs_to_parquet(latest_usgs)
+    except Exception as e:
+        log.error(f"USGS fetch failed: {e}")
 
     # Transform
     log.info("Starting data transformation")
@@ -34,6 +46,14 @@ def main():
     # Inference
     results = run_inference(transformed)
     log.info(f"Inference results: {results}")
+
+    # USGS forecast (reads weather_history, so it runs after load_to_parquet)
+    if latest_usgs is not None and not latest_usgs.empty:
+        try:
+            n = run_usgs_forecast(raw, latest_usgs)
+            log.info(f"USGS forecast rows: {n}")
+        except Exception as e:
+            log.error(f"USGS forecast failed: {e}")
 
     # Beach status
     log.info("Scraping beach statuses")

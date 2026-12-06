@@ -2,6 +2,7 @@ import pandas as pd
 from pathlib import Path
 
 DATA_PATH = Path("data/weather_history.parquet")
+USGS_HISTORY_PATH = Path("data/usgs_history.parquet")
 
 def transform(df: pd.DataFrame) -> pd.DataFrame:
     
@@ -133,7 +134,38 @@ def load_to_parquet(new_data: pd.DataFrame) -> float:
     return after
 
 
-# ── Helpers (unchanged) ───────────────────────────────────────────────────────
+def load_usgs_to_parquet(latest: pd.DataFrame) -> int:
+    """
+    Append the latest USGS readings to the USGS history Parquet file.
+
+    Deduplication key: (site, parameter_code, datetime). A sensor that has
+    not reported since the last run returns the same reading, so it is not
+    stored twice.
+    """
+    if latest.empty:
+        return len(pd.read_parquet(USGS_HISTORY_PATH)) if USGS_HISTORY_PATH.exists() else 0
+
+    USGS_HISTORY_PATH.parent.mkdir(parents=True, exist_ok=True)
+    if USGS_HISTORY_PATH.exists():
+        combined = pd.concat([pd.read_parquet(USGS_HISTORY_PATH), latest], ignore_index=True)
+    else:
+        combined = latest.copy()
+
+    before = len(combined) - len(latest)
+    combined = (
+        combined
+        .sort_values("fetched_at")
+        .drop_duplicates(subset=["site", "parameter_code", "datetime"], keep="first")
+        .sort_values(["column", "datetime"])
+        .reset_index(drop=True)
+    )
+    combined.to_parquet(USGS_HISTORY_PATH, index=False)
+    print(f"[ETL] +{len(combined) - before} new USGS rows | "
+          f"{len(combined)} total rows | {USGS_HISTORY_PATH}")
+    return len(combined)
+
+
+# ── Helpers (unchanged)───────────────────────────────────────────────────────
 
 def _deg_to_cardinal(deg: float) -> str:
     if pd.isna(deg): return "N/A"
