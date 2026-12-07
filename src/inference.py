@@ -32,7 +32,8 @@ def _gbm_predictions(df: pd.DataFrame, model, config: dict) -> pd.DataFrame:
 
     df = (
         df.copy()
-        .loc[lambda df: pd.to_datetime(df["datetime"]) > pd.Timestamp.now(tz="UTC").floor("h").tz_convert(None)]
+        # datetime_local is tz-aware, so this compares actual instants
+        .loc[lambda df: df["datetime_local"] > pd.Timestamp.now(tz="UTC").floor("h")]
     )
 
     features = config.get("features", [])
@@ -67,16 +68,20 @@ def _predictions_to_parquet(predictions: pd.DataFrame, path: Path) -> None:
     else:
         predictions.to_parquet(path, index=False)
 
-def run_inference(df: pd.DataFrame) -> int:
+def run_inference(df: pd.DataFrame, write: bool = True) -> int:
     """
     Run inference on the given DataFrame using the trained GBM model.
     Returns the number of predictions made.
+    With write=False, print the predictions instead of saving them.
     """
     model, config = _load_gbm()
     if model is None:
         return 0
 
     predictions = _gbm_predictions(df, model, config)
+    if not write:
+        print(predictions[["datetime_local", "raw_preds", "target"]].to_string(index=False))
+        return len(predictions)
     _predictions_to_parquet(predictions, PREDICTIONS_PATH)
 
     return len(predictions)

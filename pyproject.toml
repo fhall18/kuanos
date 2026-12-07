@@ -1,0 +1,27 @@
+[project]
+name = "kuanos"
+version = "0.1.0"
+description = "Forecasts harmful algal blooms for Burlington, VT beaches on Lake Champlain"
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+# Keep in step with requirements.txt, which GitHub Actions installs with pip
+dependencies = [
+    "lightgbm>=4.3.0",
+    "numpy>=1.26.0",
+    "pandas>=2.1.0",
+    "pyarrow>=14.0.0",
+    "requests>=2.31.0",
+]
+
+[dependency-groups]
+# Imported by src/train.py and used for notebook work; not needed by pipeline.py
+dev = [
+    "beautifulsoup4",
+    "ipykernel",
+    "joblib",
+    "matplotlib",
+    "plotnine",
+    "scikit-learn>=1.4.0",
+    "seaborn",
+    "statsmodels",
+]
