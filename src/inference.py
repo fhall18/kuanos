@@ -32,7 +32,8 @@ def _gbm_predictions(df: pd.DataFrame, model, config: dict) -> pd.DataFrame:
 
     df = (
         df.copy()
-        .loc[lambda df: pd.to_datetime(df["datetime"]) > pd.Timestamp.now(tz="UTC").floor("h").tz_convert(None)]
+        # datetime_local is tz-aware, so this compares actual instants
+        .loc[lambda df: df["datetime_local"] > pd.Timestamp.now(tz="UTC").floor("h")]
     )
 
     features = config.get("features", [])

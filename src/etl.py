@@ -3,16 +3,30 @@ from pathlib import Path
 
 DATA_PATH = Path("data/weather_history.parquet")
 USGS_HISTORY_PATH = Path("data/usgs_history.parquet")
+LOCAL_TZ = "America/New_York"
+
+
+def _to_local(df: pd.DataFrame) -> pd.Series:
+    """
+    Convert Open-Meteo `datetime` to tz-aware local time.
+
+    `datetime` is wall-clock time at one fixed offset per pull
+    (`utc_offset_seconds`), even when the 7 days span a DST change, so
+    subtracting that offset gives exact UTC.
+    """
+    utc = pd.to_datetime(df["datetime"]) - pd.to_timedelta(df["utc_offset_seconds"], unit="s")
+    return utc.dt.tz_localize("UTC").dt.tz_convert(LOCAL_TZ)
+
 
 def transform(df: pd.DataFrame) -> pd.DataFrame:
-    
+
     historical_df = pd.read_parquet(DATA_PATH) if DATA_PATH.exists() else pd.DataFrame()
 
     historical_df = (
         historical_df
         .sort_values("fetched_at", ascending=False)
         .drop_duplicates(subset=["datetime", "latitude", "longitude"], keep="first")
-        .loc[lambda df: pd.to_datetime(df["datetime"]) > pd.Timestamp.now(tz="UTC").tz_convert(None) - pd.Timedelta(days=4)]
+        .loc[lambda df: _to_local(df) > pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=4)]
         .sort_values("datetime")
         .reset_index(drop=True)
     )
@@ -22,7 +36,7 @@ def transform(df: pd.DataFrame) -> pd.DataFrame:
         .sort_values("fetched_at", ascending=False)
         .drop_duplicates(subset=["datetime", "latitude", "longitude"], keep="first")
         .assign(
-            datetime_local=lambda df: pd.to_datetime(df["datetime"]).dt.tz_localize("UTC").dt.tz_convert("America/New_York"),
+            datetime_local=_to_local,
             date=lambda df: df.datetime_local.dt.date
             )
         .groupby('date')[['temp_f',
@@ -44,7 +58,7 @@ def transform(df: pd.DataFrame) -> pd.DataFrame:
         df.copy()
         .assign(
             datetime=lambda df: pd.to_datetime(df["datetime"]),
-            datetime_local=lambda df: pd.to_datetime(df["datetime"]).dt.tz_localize("UTC").dt.tz_convert("America/New_York"),
+            datetime_local=_to_local,
             date=lambda df: df.datetime_local.dt.date,
             year=lambda df: df.datetime_local.dt.year,
             month=lambda df: df.datetime_local.dt.month,
