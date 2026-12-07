@@ -1,0 +1,11 @@
+version: "3"
+
+tasks:
+  install:
+    desc: Create venv and install dependencies
+    env:
+      UV_VENV_CLEAR: 1
+    cmds:
+      - uv venv --python 3.11
+      # Installs [project] dependencies and the dev group, and updates uv.lock
+      - uv sync

@@ -9,6 +9,8 @@
 
 # How the pipeline runs
 
+> python pipeline.py --write-data false
+
 A GitHub Actions job runs `pipeline.py` once a day. Each step pulls or computes data and appends it to a Parquet file in `data/`. The job then commits `data/` back to the repo.
 
 ```
@@ -61,7 +63,18 @@ The weather fetch, transform and HAB inference must succeed or the run stops. Th
 | `inference.py` | Loads the LightGBM HAB model from `model/gbm_regression_model.txt` and scores every future hour of the transformed forecast. The score is rounded and clipped to 0 to 1. If no model file exists it logs a message and skips. | `model/gbm_regression_model.txt`, `model/config_regression.json` | `predictions.parquet` |
 | `forecast_usgs.py` | Forecasts Winooski discharge, lake temperature and lake elevation for each day of the weather forecast, up to 8 days past the latest reading. One LightGBM model per target predicts the change from the latest reading, using daily weather, recent rain and temperature, and day of year. Run `python -m src.forecast_usgs train` to fetch USGS history and train the models. Until then the pipeline skips this step. | `weather_history.parquet`, `model/usgs_*_model.txt`, `model/config_usgs.json` | `usgs_forecast.parquet` |
 | `status.py` | Reads the current status of each Burlington beach (open, alert, closed for cyanobacteria) from the city's ArcGIS endpoint. If the request fails it returns the last saved status. Can also run on its own: `python -m src.status`. | City of Burlington ArcGIS | `beach_status.parquet` |
-| `train.py` | Placeholder. It only has imports so far. The HAB models in `model/` were trained in `.notebooks_/model_explorer.ipynb`. | | |
+| `train.py` | Placeholder. It only has imports so far. The code that trained the HAB models in `model/` is not in this repo yet. | | |
+
+## Local setup
+
+The repo uses [uv](https://docs.astral.sh/uv/), [Task](https://taskfile.dev/) and Python 3.11 (pinned in `.python-version`).
+
+```
+task install                                   # rebuilds .venv with the pipeline and dev packages
+uv run python pipeline.py --write-data false   # test run; writes nothing to data/
+```
+
+`requirements.txt` is what GitHub Actions installs. Keep it in step with the main `dependencies` in `pyproject.toml`.
 
 # Harmful Algal Blooms (HABs)
 

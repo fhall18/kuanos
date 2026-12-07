@@ -1,3 +1,4 @@
+import argparse
 import asyncio
 import logging
 from src.fetch_weather import fetch_weather_forecast
@@ -18,8 +19,18 @@ LATITUDE  = 44.4759   # Burlington, VT
 LONGITUDE = -73.2121
 # ─────────────────────────────────────────────────────────────────────────────
 
-def main():
-    log.info("Pipeline start")
+def _str_to_bool(value: str) -> bool:
+    if value.lower() in ("true", "1", "yes"):
+        return True
+    if value.lower() in ("false", "0", "no"):
+        return False
+    raise argparse.ArgumentTypeError(f"expected true or false, got {value!r}")
+
+
+def main(write: bool = True):
+    log.info(f"Pipeline start | write_data={write}")
+    if not write:
+        log.info("Test run: nothing will be written to data/")
 
     # Extract weather forecast
     raw = fetch_weather_forecast(LATITUDE, LONGITUDE)
@@ -31,7 +42,8 @@ def main():
         latest_usgs = fetch_usgs_latest()
         for r in latest_usgs.itertuples():
             log.info(f"USGS {r.column}: {r.value} at {r.datetime_local} ({r.age_hours}h old)")
-        load_usgs_to_parquet(latest_usgs)
+        if write:
+            load_usgs_to_parquet(latest_usgs)
     except Exception as e:
         log.error(f"USGS fetch failed: {e}")
 
@@ -40,17 +52,19 @@ def main():
     transformed = transform(raw)
 
     # Load
-    total_rows = load_to_parquet(transformed)
-    log.info(f"Parquet file now has {total_rows} total rows")
+    if write:
+        total_rows = load_to_parquet(transformed)
+        log.info(f"Parquet file now has {total_rows} total rows")
 
     # Inference
-    results = run_inference(transformed)
+    results = run_inference(transformed, write=write)
     log.info(f"Inference results: {results}")
 
-    # USGS forecast (reads weather_history, so it runs after load_to_parquet)
+    # USGS forecast. It combines weather_history with `raw`, so it still sees
+    # the new forecast when load_to_parquet was skipped.
     if latest_usgs is not None and not latest_usgs.empty:
         try:
-            n = run_usgs_forecast(raw, latest_usgs)
+            n = run_usgs_forecast(raw, latest_usgs, write=write)
             log.info(f"USGS forecast rows: {n}")
         except Exception as e:
             log.error(f"USGS forecast failed: {e}")
@@ -58,7 +72,7 @@ def main():
     # Beach status
     log.info("Scraping beach statuses")
     try:
-        beach_status = run_beach_status()
+        beach_status = run_beach_status(write=write)
         if beach_status is not None:
             log.info(f"Last updated: {beach_status['updated_at'].max()}")
         else:
@@ -69,4 +83,11 @@ def main():
     log.info("Pipeline complete")
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Run the daily HAB forecast pipeline.")
+    parser.add_argument(
+        "--write-data", type=_str_to_bool, default=True, metavar="true|false",
+        help="save fetched data, features and predictions to data/ (default: true). "
+             "Pass false to test a run without changing any files.",
+    )
+    args = parser.parse_args()
+    main(write=args.write_data)

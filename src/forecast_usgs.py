@@ -346,11 +346,18 @@ def forecast_usgs(weather_forecast: pd.DataFrame, latest_usgs: pd.DataFrame) -> 
     return pd.concat(out, ignore_index=True) if out else pd.DataFrame()
 
 
-def run_usgs_forecast(weather_forecast: pd.DataFrame, latest_usgs: pd.DataFrame) -> int:
-    """Forecast the USGS targets and append to data/usgs_forecast.parquet. Returns row count."""
+def run_usgs_forecast(weather_forecast: pd.DataFrame, latest_usgs: pd.DataFrame,
+                      write: bool = True) -> int:
+    """
+    Forecast the USGS targets and append to data/usgs_forecast.parquet. Returns row count.
+    With write=False, print the forecast instead of saving it.
+    """
     forecast = forecast_usgs(weather_forecast, latest_usgs)
     if forecast.empty:
         return 0
+    if not write:
+        print(forecast.to_string(index=False))
+        return len(forecast)
     if FORECAST_PATH.exists():
         forecast = pd.concat([pd.read_parquet(FORECAST_PATH), forecast], ignore_index=True)
     forecast.to_parquet(FORECAST_PATH, index=False)
