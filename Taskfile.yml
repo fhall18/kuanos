@@ -1,5 +1,9 @@
 version: "3"
 
+# Loads secrets such as USGS_API_KEY; copy .env.example to .env to set them.
+# Skipped if .env does not exist.
+dotenv: [".env"]
+
 tasks:
   install:
     desc: Create venv and install dependencies
@@ -9,3 +13,8 @@ tasks:
       - uv venv --python 3.11
       # Installs [project] dependencies and the dev group, and updates uv.lock
       - uv sync
+
+  run:
+    desc: Run the pipeline locally (test run with `task run -- --write-data false`)
+    cmds:
+      - uv run python pipeline.py {{.CLI_ARGS}}
