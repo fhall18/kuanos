@@ -26,6 +26,10 @@ jobs:
       - run: pip install -r requirements.txt
 
       - run: python pipeline.py
+        id: pipeline
+        # Exits 1 when any step reported a problem. Carry on so the data it
+        # did produce is still committed; the last step then fails the run.
+        continue-on-error: true
         env:
           # Optional; raises the USGS rate limit. Empty if the secret is not set.
           USGS_API_KEY: ${{ secrets.USGS_API_KEY }}
@@ -38,3 +42,9 @@ jobs:
           git diff --staged --quiet || \
             git commit -m "chore: data update $(date -u +'%Y-%m-%d %H:%M UTC')"
           git push
+
+      - name: Fail the run if the pipeline reported problems
+        # A failed run is what makes GitHub send the failure email. The
+        # problems are listed in the job summary and as error annotations.
+        if: steps.pipeline.outcome == 'failure'
+        run: exit 1

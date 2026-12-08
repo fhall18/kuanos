@@ -51,7 +51,7 @@ A GitHub Actions job runs `pipeline.py` once a day. Each step pulls or computes 
         Actions commits data/ to the repo
 ```
 
-The weather fetch, transform and HAB inference must succeed or the run stops. The USGS fetch, USGS forecast and beach status steps each catch their own errors, so an outage at USGS or the city GIS server does not block the weather and HAB results.
+Each step records problems instead of stopping the run, so an outage at USGS or the city GIS server does not block the weather and HAB results. Problems that count: the weather fetch returns no rows, a USGS gauge returns nothing or has not reported for 24 hours, HAB inference produces no predictions, the USGS forecast errors, or the beach scrape falls back to cached data. The job commits whatever data was produced, then fails if anything was recorded. GitHub emails the failed run to the person who last edited the workflow's schedule, and the run page lists the problems.
 
 ## What each file in `src/` does
 

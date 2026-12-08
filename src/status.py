@@ -29,9 +29,6 @@ log = logging.getLogger(__name__)
 # weaken verification.
 EXTRA_CA_PATH = Path("certs/ssl2buy-emea-dv.crt")
 
-# A fallback to cached status older than this is flagged on the Actions run page
-STALE_AFTER = pd.Timedelta(days=2)
-
 ARCGIS_URL = (
     "https://maps.burlingtonvt.gov/arcgis/rest/services/BTV_Beach_Status/MapServer/0/query"
     "?where=1%3D1"
@@ -223,43 +220,37 @@ def load_cached_status(path: Path = DATA_PATH) -> pd.DataFrame | None:
     )
 
 
-def run(path: Path = DATA_PATH, write: bool = True) -> pd.DataFrame | None:
+def run(path: Path = DATA_PATH, write: bool = True) -> tuple[pd.DataFrame | None, str | None]:
     """
     Main entry point: scrape → clean → persist → return.
     With write=False, the scraped status is returned but not saved.
 
-    On timeout or scrape failure, logs the error and falls back to the most
-    recent cached status from parquet so callers always get a usable result.
-
     Returns
     -------
-    DataFrame of current beach statuses, or None if scrape failed and no
-    cache exists.
+    (status, error)
+      status : DataFrame of current beach statuses. On scrape failure this is
+               the most recent cached status, or None if no cache exists.
+      error  : None when the scrape succeeded, otherwise why it failed. The
+               caller decides whether a fallback to cache is a problem.
     """
     try:
         beaches = scrape_beach_statuses()
         beach_status = clean_status(beaches)
         if write:
             status_to_parquet(beach_status, path=path)
-        return beach_status
+        return beach_status, None
 
     except Exception as e:
         log.error(f"Beach scrape failed: {e}")
         cached = load_cached_status(path=path)
         if cached is not None:
-            last_good = pd.to_datetime(cached["recorded_at"].max(), utc=True)
             log.warning(
                 f"Using cached beach status from last successful scrape "
-                f"(recorded_at: {last_good})"
+                f"(recorded_at: {cached['recorded_at'].max()})"
             )
-            age = pd.Timestamp.now(tz=timezone.utc) - last_good
-            if age > STALE_AFTER:
-                # GitHub Actions shows this line as a warning on the run page
-                print(f"::warning title=Beach status is stale::Scrape failed "
-                      f"({type(e).__name__}); last good status is {age.days} days old")
         else:
             log.warning("No cached beach status available")
-        return cached
+        return cached, f"{type(e).__name__}: {e}"
 
 
 if __name__ == "__main__":
@@ -267,6 +258,8 @@ if __name__ == "__main__":
         level=logging.INFO,
         format="%(asctime)s | %(levelname)s | %(message)s",
     )
-    result = run()
+    result, error = run()
     if result is not None:
         print(result.to_string(index=False))
+    if error:
+        raise SystemExit(f"Scrape failed: {error}")
